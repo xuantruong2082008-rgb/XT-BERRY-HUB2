@@ -1,3 +1,835 @@
+--[[
+    XUANTRUONGHUB v1.4
+    Roblox Studio LocalScript for YOUR OWN Roblox experience.
+
+    Install: StarterPlayer > StarterPlayerScripts > LocalScript
+
+    Optional data contract supplied by YOUR game's server:
+      Player Attributes: Level, Race, Beli, Fragments
+      Player Attributes: Owns_GodHuman, Owns_CDK, Owns_ValkyrieHelm,
+        Owns_SkullGuitar, Owns_MirrorFractal, Owns_PullLever
+      Folder: Player.Weapons (children represent owned weapons)
+
+    Optional code redemption contract:
+      ReplicatedStorage.RedeemCodeRequest (RemoteEvent)
+      Server validates the code and responds with:
+        RedeemCodeRequest:FireClient(player, successBoolean, messageString)
+
+    This is a GUI/dashboard for an experience you own. It does not
+    automate or exploit another game's systems, read private account data,
+    auto-farm, teleport, attack, or delete map content.
+]]
+
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local HUB_NAME = "XUANTRUONGHUB"
+local VERSION = "v1.4"
+local connections = {}
+
+-- Remove an older copy if this LocalScript is run again.
+local oldGui = playerGui:FindFirstChild(HUB_NAME)
+if oldGui then
+    oldGui:Destroy()
+end
+
+local C = {
+    Background = Color3.fromRGB(10, 17, 32),
+    Panel = Color3.fromRGB(16, 29, 49),
+    PanelAlt = Color3.fromRGB(23, 41, 66),
+    Blue = Color3.fromRGB(42, 126, 220),
+    BlueDark = Color3.fromRGB(25, 87, 160),
+    Green = Color3.fromRGB(44, 180, 119),
+    Red = Color3.fromRGB(190, 67, 76),
+    White = Color3.fromRGB(239, 245, 255),
+    Muted = Color3.fromRGB(151, 169, 194),
+    Border = Color3.fromRGB(43, 69, 101),
+    Amber = Color3.fromRGB(210, 164, 75),
+    Off = Color3.fromRGB(61, 79, 103),
+}
+
+local function make(className, props, parent)
+    local object = Instance.new(className)
+    for property, value in pairs(props or {}) do
+        object[property] = value
+    end
+    object.Parent = parent
+    return object
+end
+
+local function corner(object, radius)
+    make("UICorner", { CornerRadius = UDim.new(0, radius or 8) }, object)
+end
+
+local function stroke(object, color, thickness)
+    make("UIStroke", {
+        Color = color or C.Border,
+        Thickness = thickness or 1,
+        Transparency = 0.12,
+    }, object)
+end
+
+local language = "VN"
+local localizedObjects = {}
+local function localize(object, vietnamese, english)
+    table.insert(localizedObjects, {
+        Object = object,
+        VN = vietnamese,
+        EN = english,
+    })
+    object.Text = language == "VN" and vietnamese or english
+    return object
+end
+
+local screen = make("ScreenGui", {
+    Name = HUB_NAME,
+    ResetOnSpawn = false,
+    IgnoreGuiInset = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, playerGui)
+
+local main = make("Frame", {
+    Name = "Main",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(800, 560),
+    BackgroundColor3 = C.Background,
+    BorderSizePixel = 0,
+}, screen)
+corner(main, 12)
+stroke(main, C.Blue, 1.4)
+
+-- Scale the window down on smaller screens.
+local uiScale = make("UIScale", { Scale = 1 }, main)
+local function updateScale()
+    local camera = Workspace.CurrentCamera
+    if not camera then return end
+    local viewport = camera.ViewportSize
+    uiScale.Scale = math.clamp(math.min(viewport.X / 830, viewport.Y / 590), 0.5, 1)
+end
+local viewportConnection
+local function bindCamera()
+    if viewportConnection then
+        viewportConnection:Disconnect()
+        viewportConnection = nil
+    end
+    local camera = Workspace.CurrentCamera
+    if camera then
+        updateScale()
+        viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+    end
+end
+bindCamera()
+table.insert(connections, Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCamera))
+
+-- Header
+local header = make("Frame", {
+    Name = "Header",
+    Size = UDim2.new(1, 0, 0, 68),
+    BackgroundColor3 = C.Panel,
+    BorderSizePixel = 0,
+}, main)
+corner(header, 12)
+
+local title = make("TextLabel", {
+    Position = UDim2.fromOffset(18, 7),
+    Size = UDim2.new(1, -205, 0, 31),
+    BackgroundTransparency = 1,
+    Text = HUB_NAME,
+    TextColor3 = C.White,
+    Font = Enum.Font.GothamBold,
+    TextSize = 23,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+
+local subtitle = make("TextLabel", {
+    Position = UDim2.fromOffset(20, 39),
+    Size = UDim2.new(1, -205, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "KAITUN ACCOUNT DASHBOARD",
+    TextColor3 = C.Muted,
+    Font = Enum.Font.Gotham,
+    TextSize = 10,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+
+local languageButton = make("TextButton", {
+    Name = "Language",
+    Position = UDim2.new(1, -132, 0, 18),
+    Size = UDim2.fromOffset(48, 31),
+    BackgroundColor3 = C.PanelAlt,
+    Text = "VN",
+    TextColor3 = C.White,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    AutoButtonColor = true,
+}, header)
+corner(languageButton, 6)
+
+local minimizeButton = make("TextButton", {
+    Name = "Minimize",
+    Position = UDim2.new(1, -76, 0, 18),
+    Size = UDim2.fromOffset(28, 31),
+    BackgroundColor3 = C.BlueDark,
+    Text = "−",
+    TextColor3 = C.White,
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+}, header)
+corner(minimizeButton, 6)
+
+local closeButton = make("TextButton", {
+    Name = "Close",
+    Position = UDim2.new(1, -40, 0, 18),
+    Size = UDim2.fromOffset(28, 31),
+    BackgroundColor3 = C.Red,
+    Text = "×",
+    TextColor3 = C.White,
+    Font = Enum.Font.GothamBold,
+    TextSize = 19,
+}, header)
+corner(closeButton, 6)
+
+-- Sidebar and content area (layout inspired by the supplied XT BERRY UI).
+local sidebar = make("Frame", {
+    Name = "Sidebar",
+    Position = UDim2.fromOffset(12, 80),
+    Size = UDim2.new(0, 158, 1, -92),
+    BackgroundColor3 = C.Panel,
+    BorderSizePixel = 0,
+}, main)
+corner(sidebar, 9)
+
+local sidebarScroll = make("ScrollingFrame", {
+    Name = "Navigation",
+    Position = UDim2.fromOffset(7, 8),
+    Size = UDim2.new(1, -14, 1, -16),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = C.Blue,
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, sidebar)
+make("UIListLayout", {
+    Padding = UDim.new(0, 6),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, sidebarScroll)
+
+local content = make("Frame", {
+    Name = "Content",
+    Position = UDim2.fromOffset(180, 80),
+    Size = UDim2.new(1, -192, 1, -92),
+    BackgroundColor3 = C.Panel,
+    BorderSizePixel = 0,
+}, main)
+corner(content, 9)
+
+local pageTitle = make("TextLabel", {
+    Position = UDim2.fromOffset(15, 9),
+    Size = UDim2.new(1, -30, 0, 26),
+    BackgroundTransparency = 1,
+    Text = "MAIN",
+    TextColor3 = C.White,
+    Font = Enum.Font.GothamBold,
+    TextSize = 17,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, content)
+
+local pageHint = make("TextLabel", {
+    Position = UDim2.fromOffset(16, 35),
+    Size = UDim2.new(1, -32, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "Dashboard for your own Roblox experience.",
+    TextColor3 = C.Muted,
+    Font = Enum.Font.Gotham,
+    TextSize = 10,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, content)
+
+local pageDefinitions = {
+    { Id = "MAIN", VN = "Tổng quan", EN = "Main" },
+    { Id = "PROGRESS", VN = "Tiến độ", EN = "Progress" },
+    { Id = "PERFORMANCE", VN = "Giảm lag", EN = "Performance" },
+    { Id = "CODES", VN = "Mã thưởng", EN = "Codes" },
+    { Id = "SETTINGS", VN = "Cài đặt", EN = "Settings" },
+}
+
+local pages = {}
+for _, definition in ipairs(pageDefinitions) do
+    local page = make("ScrollingFrame", {
+        Name = definition.Id,
+        Position = UDim2.fromOffset(10, 62),
+        Size = UDim2.new(1, -20, 1, -72),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = C.Blue,
+        CanvasSize = UDim2.new(),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Visible = false,
+    }, content)
+    make("UIPadding", {
+        PaddingBottom = UDim.new(0, 8),
+        PaddingRight = UDim.new(0, 5),
+    }, page)
+    make("UIListLayout", {
+        Padding = UDim.new(0, 9),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, page)
+    pages[definition.Id] = page
+end
+
+local function section(parentPage, titleVN, titleEN, height, order)
+    local frame = make("Frame", {
+        Name = titleEN:gsub("%s+", "") .. "Section",
+        Size = UDim2.new(1, -8, 0, height),
+        BackgroundColor3 = C.Panel,
+        BorderSizePixel = 0,
+        LayoutOrder = order,
+    }, parentPage)
+    corner(frame, 8)
+    stroke(frame, C.Border, 1)
+    local heading = make("TextLabel", {
+        Position = UDim2.fromOffset(13, 6),
+        Size = UDim2.new(1, -26, 0, 24),
+        BackgroundTransparency = 1,
+        Text = titleEN,
+        TextColor3 = C.White,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, frame)
+    localize(heading, titleVN, titleEN)
+    return frame
+end
+
+local function label(parent, text, position, size, color, textSize)
+    return make("TextLabel", {
+        Position = position,
+        Size = size,
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = color or C.White,
+        Font = Enum.Font.Gotham,
+        TextSize = textSize or 11,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        TextWrapped = true,
+    }, parent)
+end
+
+local function button(parent, text, position, size, color)
+    local object = make("TextButton", {
+        Position = position,
+        Size = size,
+        BackgroundColor3 = color or C.Blue,
+        Text = text,
+        TextColor3 = C.White,
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        AutoButtonColor = true,
+    }, parent)
+    corner(object, 6)
+    return object
+end
+
+-- MAIN PAGE: account stats and weapons.
+local statsSection = section(pages.MAIN, "THÔNG TIN TÀI KHOẢN", "ACCOUNT STATS", 98, 1)
+local statNames = { "Level", "Race", "Beli", "Fragments" }
+local statLabels = {}
+for index, statName in ipairs(statNames) do
+    local column = (index - 1) % 2
+    local row = math.floor((index - 1) / 2)
+    statLabels[statName] = label(
+        statsSection,
+        statName .. ": --",
+        UDim2.fromOffset(15 + column * 350, 35 + row * 26),
+        UDim2.fromOffset(330, 22),
+        C.White,
+        12
+    )
+end
+
+local weaponsSection = section(pages.MAIN, "VŨ KHÍ ĐANG SỞ HỮU", "TOP WEAPONS", 112, 2)
+local weaponsLabel = label(
+    weaponsSection,
+    "Waiting for Player.Weapons data from your own game...",
+    UDim2.fromOffset(15, 34),
+    UDim2.new(1, -30, 0, 65),
+    C.Muted,
+    11
+)
+weaponsLabel.TextYAlignment = Enum.TextYAlignment.Top
+
+local function updateStats()
+    for _, statName in ipairs(statNames) do
+        local value = player:GetAttribute(statName)
+        statLabels[statName].Text = statName .. ": " .. (value == nil and "--" or tostring(value))
+    end
+end
+
+local function updateWeapons()
+    local folder = player:FindFirstChild("Weapons")
+    if not folder or not folder:IsA("Folder") then
+        weaponsLabel.Text = (language == "VN")
+            and "Chưa tìm thấy Player.Weapons. Hãy thêm Folder này trong game của mày."
+            or "Player.Weapons folder not found. Add it in your own game."
+        return
+    end
+    local names = {}
+    for _, item in ipairs(folder:GetChildren()) do
+        table.insert(names, item.Name)
+    end
+    table.sort(names)
+    weaponsLabel.Text = #names > 0 and table.concat(names, "  •  ")
+        or ((language == "VN") and "Chưa có dữ liệu vũ khí." or "No weapon data yet.")
+end
+
+-- PROGRESS PAGE: ownership is read only from server-provided attributes.
+local progressSection = section(pages.PROGRESS, "TIẾN ĐỘ SỞ HỮU", "ACCOUNT PROGRESS", 260, 1)
+local progressItems = {
+    { Name = "GodHuman", Attribute = "Owns_GodHuman" },
+    { Name = "CDK", Attribute = "Owns_CDK" },
+    { Name = "Valkyrie Helm", Attribute = "Owns_ValkyrieHelm" },
+    { Name = "Skull Guitar", Attribute = "Owns_SkullGuitar" },
+    { Name = "Mirror Fractal", Attribute = "Owns_MirrorFractal" },
+    { Name = "Pull Lever", Attribute = "Owns_PullLever" },
+}
+local progressStatuses = {}
+for index, item in ipairs(progressItems) do
+    local column = (index - 1) % 2
+    local row = math.floor((index - 1) / 2)
+    local card = make("Frame", {
+        Position = UDim2.fromOffset(14 + column * 350, 37 + row * 68),
+        Size = UDim2.fromOffset(330, 56),
+        BackgroundColor3 = C.PanelAlt,
+        BorderSizePixel = 0,
+    }, progressSection)
+    corner(card, 7)
+    label(card, item.Name, UDim2.fromOffset(10, 4), UDim2.new(1, -112, 1, -8), C.White, 11)
+    local stateLabel = make("TextLabel", {
+        Position = UDim2.new(1, -101, 0, 0),
+        Size = UDim2.fromOffset(91, 56),
+        BackgroundTransparency = 1,
+        Text = "UNKNOWN",
+        TextColor3 = C.Amber,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+    }, card)
+    progressStatuses[item.Name] = stateLabel
+end
+
+local progressNote = label(
+    progressSection,
+    "UNKNOWN nghĩa là server chưa gửi dữ liệu; READY/LOCKED chỉ dựa trên Attributes do game của mày cấp.",
+    UDim2.fromOffset(15, 244),
+    UDim2.new(1, -30, 0, 14),
+    C.Muted,
+    9
+)
+
+local function updateProgress()
+    for _, item in ipairs(progressItems) do
+        local owned = player:GetAttribute(item.Attribute)
+        local status = progressStatuses[item.Name]
+        if owned == true then
+            status.Text = "READY"
+            status.TextColor3 = C.Green
+        elseif owned == false then
+            status.Text = "LOCKED"
+            status.TextColor3 = C.Muted
+        else
+            status.Text = "UNKNOWN"
+            status.TextColor3 = C.Amber
+        end
+    end
+end
+
+-- PERFORMANCE PAGE: reversible local visual adjustments only.
+local lagSection = section(pages.PERFORMANCE, "TỐI ƯU ĐỒ HỌA", "ULTRA LOW GFX", 126, 1)
+local lagEnabled = false
+local savedProperties = {}
+local workspaceAddedConnection
+local lightingAddedConnection
+local scanToken = 0
+
+local function rememberAndSet(instance, property, newValue)
+    local properties = savedProperties[instance]
+    if not properties then
+        properties = {}
+        savedProperties[instance] = properties
+    end
+    if properties[property] == nil then
+        local ok, original = pcall(function()
+            return instance[property]
+        end)
+        if not ok then return end
+        properties[property] = original
+    end
+    pcall(function()
+        instance[property] = newValue
+    end)
+end
+
+local function isCharacterOrRig(instance)
+    local ancestor = instance
+    while ancestor and ancestor ~= Workspace and ancestor ~= Lighting do
+        if ancestor:IsA("Model") and ancestor:FindFirstChildOfClass("Humanoid") then
+            return true
+        end
+        ancestor = ancestor.Parent
+    end
+    return false
+end
+
+local function shouldPreserve(instance)
+    local ancestor = instance
+    while ancestor and ancestor ~= Workspace and ancestor ~= Lighting do
+        if ancestor:GetAttribute("KeepVisuals") == true then
+            return true
+        end
+        ancestor = ancestor.Parent
+    end
+    return isCharacterOrRig(instance)
+end
+
+local function optimizeVisual(instance)
+    if not lagEnabled or not instance or not instance.Parent or shouldPreserve(instance) then
+        return
+    end
+    if instance:IsA("BasePart") then
+        rememberAndSet(instance, "Material", Enum.Material.SmoothPlastic)
+        rememberAndSet(instance, "Reflectance", 0)
+        rememberAndSet(instance, "CastShadow", false)
+    elseif instance:IsA("Decal") or instance:IsA("Texture") then
+        rememberAndSet(instance, "Transparency", 1)
+    elseif instance:IsA("ParticleEmitter") or instance:IsA("Trail")
+        or instance:IsA("Beam") or instance:IsA("Fire")
+        or instance:IsA("Smoke") or instance:IsA("Sparkles") then
+        rememberAndSet(instance, "Enabled", false)
+    elseif instance:IsA("PostEffect") then
+        rememberAndSet(instance, "Enabled", false)
+    elseif instance:IsA("Atmosphere") then
+        rememberAndSet(instance, "Density", 0)
+        rememberAndSet(instance, "Haze", 0)
+    end
+end
+
+local function restoreLagProperties()
+    for instance, properties in pairs(savedProperties) do
+        for property, originalValue in pairs(properties) do
+            pcall(function()
+                instance[property] = originalValue
+            end)
+        end
+    end
+    table.clear(savedProperties)
+end
+
+local function disableLagFix()
+    lagEnabled = false
+    scanToken = scanToken + 1
+    if workspaceAddedConnection then
+        workspaceAddedConnection:Disconnect()
+        workspaceAddedConnection = nil
+    end
+    if lightingAddedConnection then
+        lightingAddedConnection:Disconnect()
+        lightingAddedConnection = nil
+    end
+    restoreLagProperties()
+end
+
+local function enableLagFix()
+    if lagEnabled then return end
+    lagEnabled = true
+    scanToken = scanToken + 1
+    local thisScan = scanToken
+
+    rememberAndSet(Lighting, "GlobalShadows", false)
+    rememberAndSet(Lighting, "FogEnd", 1000000)
+    rememberAndSet(Lighting, "ShadowSoftness", 0)
+
+    local terrain = Workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        rememberAndSet(terrain, "WaterWaveSize", 0)
+        rememberAndSet(terrain, "WaterWaveSpeed", 0)
+        rememberAndSet(terrain, "WaterReflectance", 0)
+        rememberAndSet(terrain, "Decoration", false)
+    end
+
+    -- Bind before scanning so newly-added objects are not missed.
+    workspaceAddedConnection = Workspace.DescendantAdded:Connect(optimizeVisual)
+    lightingAddedConnection = Lighting.DescendantAdded:Connect(optimizeVisual)
+
+    for _, instance in ipairs(Lighting:GetDescendants()) do
+        optimizeVisual(instance)
+    end
+
+    local descendants = Workspace:GetDescendants()
+    for index, instance in ipairs(descendants) do
+        if not lagEnabled or scanToken ~= thisScan then
+            break
+        end
+        optimizeVisual(instance)
+        if index % 250 == 0 then
+            task.wait()
+        end
+    end
+end
+
+local lagButton = button(
+    lagSection,
+    "BẬT FIX LAG",
+    UDim2.fromOffset(15, 39),
+    UDim2.fromOffset(175, 31),
+    C.Blue
+)
+local lagInfo = label(
+    lagSection,
+    "Ẩn hiệu ứng/texture và giảm bóng; không xóa map. Nhân vật/NPC được giữ nguyên.",
+    UDim2.fromOffset(205, 38),
+    UDim2.new(1, -220, 0, 38),
+    C.Muted,
+    10
+)
+lagButton.MouseButton1Click:Connect(function()
+    if lagEnabled then
+        disableLagFix()
+        lagButton.Text = language == "VN" and "BẬT FIX LAG" or "ENABLE FIX LAG"
+        lagButton.BackgroundColor3 = C.Blue
+        lagInfo.Text = language == "VN" and "Đã khôi phục thiết lập hình ảnh ban đầu." or "Original visual properties restored."
+        return
+    end
+
+    lagButton.Text = language == "VN" and "ĐANG TỐI ƯU..." or "APPLYING..."
+    lagButton.Active = false
+    local ok, err = pcall(enableLagFix)
+    lagButton.Active = true
+    if ok and lagEnabled then
+        lagButton.Text = language == "VN" and "TẮT FIX LAG" or "DISABLE FIX LAG"
+        lagButton.BackgroundColor3 = C.Red
+        lagInfo.Text = language == "VN" and "Đã bật đồ họa thấp. Nhấn lại để khôi phục." or "Low graphics enabled. Click again to restore."
+    else
+        disableLagFix()
+        lagButton.Text = language == "VN" and "BẬT FIX LAG" or "ENABLE FIX LAG"
+        lagButton.BackgroundColor3 = C.Blue
+        lagInfo.Text = "FIX LAG error: " .. tostring(err)
+    end
+end)
+
+local fpsSection = section(pages.PERFORMANCE, "GIỚI HẠN FPS", "FPS PREFERENCE", 78, 2)
+localize(label(
+    fpsSection,
+    "Mức mong muốn: 60 FPS (chỉ hiển thị; LocalScript không ép được FPS cap).",
+    UDim2.fromOffset(15, 34),
+    UDim2.new(1, -30, 0, 30),
+    C.Muted,
+    10
+), "Mức mong muốn: 60 FPS (chỉ hiển thị; LocalScript không ép được FPS cap).", "Target: 60 FPS (display only; this LocalScript cannot enforce an FPS cap).")
+
+-- CODES PAGE: a RemoteEvent for the user's own experience only.
+local codeSection = section(pages.CODES, "NHẬP MÃ THƯỞNG", "REDEEM CODE", 128, 1)
+local codeBox = make("TextBox", {
+    Position = UDim2.fromOffset(15, 37),
+    Size = UDim2.new(1, -155, 0, 32),
+    BackgroundColor3 = C.PanelAlt,
+    BorderSizePixel = 0,
+    ClearTextOnFocus = false,
+    PlaceholderText = "Nhập mã của game do mày tạo...",
+    PlaceholderColor3 = C.Muted,
+    Text = "",
+    TextColor3 = C.White,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+}, codeSection)
+corner(codeBox, 6)
+
+local redeemButton = button(codeSection, "GỬI MÃ", UDim2.new(1, -132, 0, 37), UDim2.fromOffset(117, 32), C.Blue)
+local redeemStatus = label(
+    codeSection,
+    "Cần RemoteEvent RedeemCodeRequest và xác thực mã ở server của game mày.",
+    UDim2.fromOffset(15, 78),
+    UDim2.new(1, -30, 0, 33),
+    C.Muted,
+    9
+)
+
+local redeemResponseConnection
+local boundRedeemRemote
+local lastRedeemAt = 0
+local function bindRedeemResponse(remote)
+    if boundRedeemRemote == remote then return end
+    if redeemResponseConnection then
+        redeemResponseConnection:Disconnect()
+        redeemResponseConnection = nil
+    end
+    boundRedeemRemote = remote
+    redeemResponseConnection = remote.OnClientEvent:Connect(function(success, message)
+        redeemStatus.Text = tostring(message or (success and "Code accepted." or "Code rejected."))
+        redeemStatus.TextColor3 = success == true and C.Green or C.Amber
+    end)
+end
+
+redeemButton.MouseButton1Click:Connect(function()
+    local code = codeBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
+    if code == "" then
+        redeemStatus.Text = language == "VN" and "Hãy nhập mã trước." or "Enter a code first."
+        redeemStatus.TextColor3 = C.Amber
+        return
+    end
+    if os.clock() - lastRedeemAt < 1.5 then
+        redeemStatus.Text = language == "VN" and "Thử lại sau một chút." or "Please wait before trying again."
+        redeemStatus.TextColor3 = C.Amber
+        return
+    end
+    local remote = ReplicatedStorage:FindFirstChild("RedeemCodeRequest")
+    if not remote or not remote:IsA("RemoteEvent") then
+        redeemStatus.Text = language == "VN" and "Game chưa cấu hình hệ thống đổi mã." or "Redeem system is not configured."
+        redeemStatus.TextColor3 = C.Amber
+        return
+    end
+    bindRedeemResponse(remote)
+    lastRedeemAt = os.clock()
+    local ok, err = pcall(function()
+        remote:FireServer(code)
+    end)
+    if not ok then
+        redeemStatus.Text = "Request error: " .. tostring(err)
+        redeemStatus.TextColor3 = C.Red
+    else
+        redeemStatus.Text = language == "VN" and "Đã gửi yêu cầu; đang chờ server xác minh..." or "Request sent; waiting for server validation..."
+        redeemStatus.TextColor3 = C.Green
+    end
+end)
+
+-- SETTINGS PAGE.
+local settingsSection = section(pages.SETTINGS, "CÀI ĐẶT GIAO DIỆN", "INTERFACE SETTINGS", 138, 1)
+local languageInfo = label(
+    settingsSection,
+    "Ngôn ngữ hiện tại: Tiếng Việt",
+    UDim2.fromOffset(15, 37),
+    UDim2.new(1, -30, 0, 24),
+    C.White,
+    11
+)
+local settingsLanguageButton = button(
+    settingsSection,
+    "ĐỔI NGÔN NGỮ / LANGUAGE",
+    UDim2.fromOffset(15, 70),
+    UDim2.fromOffset(205, 31),
+    C.BlueDark
+)
+local autoLoadInfo = label(
+    settingsSection,
+    "Auto Load: ON — giao diện tự mở khi LocalScript chạy.",
+    UDim2.fromOffset(15, 108),
+    UDim2.new(1, -30, 0, 20),
+    C.Muted,
+    9
+)
+
+local aboutSection = section(pages.SETTINGS, "THÔNG TIN", "ABOUT", 76, 2)
+local aboutLabel = label(
+    aboutSection,
+    "XUANTRUONGHUB " .. VERSION .. " • GUI cho Roblox Studio experience của mày.",
+    UDim2.fromOffset(15, 35),
+    UDim2.new(1, -30, 0, 27),
+    C.Muted,
+    10
+)
+
+-- Navigation creation.
+local navButtons = {}
+local currentPage = "MAIN"
+local function showPage(pageId)
+    if not pages[pageId] then return end
+    currentPage = pageId
+    for id, page in pairs(pages) do
+        page.Visible = id == pageId
+    end
+    for _, definition in ipairs(pageDefinitions) do
+        local nav = navButtons[definition.Id]
+        if nav then
+            nav.BackgroundColor3 = definition.Id == pageId and C.BlueDark or C.PanelAlt
+        end
+    end
+    local definition
+    for _, item in ipairs(pageDefinitions) do
+        if item.Id == pageId then definition = item break end
+    end
+    if definition then
+        pageTitle.Text = language == "VN" and definition.VN or definition.EN
+    end
+    pageHint.Text = language == "VN"
+        and "Bảng điều khiển cho trải nghiệm Roblox do mày tạo."
+        or "Dashboard for your own Roblox experience."
+end
+
+local function setLanguage(nextLanguage)
+    language = nextLanguage
+    languageButton.Text = language
+    for _, binding in ipairs(localizedObjects) do
+        if binding.Object and binding.Object.Parent then
+            binding.Object.Text = language == "VN" and binding.VN or binding.EN
+        end
+    end
+    for _, definition in ipairs(pageDefinitions) do
+        local nav = navButtons[definition.Id]
+        if nav then
+            nav.Text = "  " .. (language == "VN" and definition.VN or definition.EN)
+        end
+    end
+    languageInfo.Text = language == "VN" and "Ngôn ngữ hiện tại: Tiếng Việt" or "Current language: English"
+    autoLoadInfo.Text = language == "VN"
+        and "Auto Load: BẬT — giao diện tự mở khi LocalScript chạy."
+        or "Auto Load: ON — GUI opens when this LocalScript runs."
+    aboutLabel.Text = language == "VN"
+        and ("XUANTRUONGHUB " .. VERSION .. " • GUI cho game Roblox do mày tạo.")
+        or ("XUANTRUONGHUB " .. VERSION .. " • GUI for your own Roblox experience.")
+    codeBox.PlaceholderText = language == "VN" and "Nhập mã của game do mày tạo..." or "Enter a code for your own game..."
+    redeemButton.Text = language == "VN" and "GỬI MÃ" or "REDEEM"
+    lagButton.Text = lagEnabled
+        and (language == "VN" and "TẮT FIX LAG" or "DISABLE FIX LAG")
+        or (language == "VN" and "BẬT FIX LAG" or "ENABLE FIX LAG")
+    showPage(currentPage)
+    updateWeapons()
+end
+
+for index, definition in ipairs(pageDefinitions) do
+    local nav = make("TextButton", {
+        Name = definition.Id,
+        LayoutOrder = index,
+        Size = UDim2.new(1, 0, 0, 36),
+        BackgroundColor3 = definition.Id == currentPage and C.BlueDark or C.PanelAlt,
+        BorderSizePixel = 0,
+        Text = "  " .. definition.VN,
+        TextColor3 = C.White,
+        TextSize = 11,
+        Font = Enum.Font.GothamSemibold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        AutoButtonColor = true,
+    }, sidebarScroll)
+    corner(nav, 6)
+    navButtons[definition.Id] = nav
+    nav.MouseButton1Click:Connect(function()
+        showPage(definition.Id)
+    end)
+end
+
+languageButton.MouseButton1Click:Connect(function()
+    setLanguage(language == "VN" and "EN" or "VN")
+end)
+settingsLanguageButton.MouseButton1Click:Connect(function()
+    setLanguage(language == "VN" and "EN" or "VN")
+end)
+
 -- Drag the window with mouse or touch.
 local dragging = false
 local dragInput
@@ -117,4 +949,3 @@ updateStats()
 updateWeapons()
 updateProgress()
 print("[" .. HUB_NAME .. "] " .. VERSION .. " loaded for your Roblox Studio experience.")
-
